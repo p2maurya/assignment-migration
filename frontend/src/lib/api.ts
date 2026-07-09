@@ -4,6 +4,8 @@
 // development, and should be reverse-proxied to the same origin in
 // production, so relative paths + `credentials: 'include'` work everywhere.
 
+const API_BASE =
+	import.meta.env.VITE_API_URL || 'http://localhost:3000';
 import type {
 	ApiResponse,
 	BatchStatus,
@@ -25,7 +27,7 @@ class ApiError extends Error {
 }
 
 async function request<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
-	const res = await fetch(path, {
+	const res = await fetch(`${API_BASE}${path}`, {
 		credentials: 'include',
 		...options,
 		headers:
