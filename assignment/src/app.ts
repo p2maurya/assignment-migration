@@ -1,8 +1,9 @@
-// src/app.ts - UPDATED WITH USER MANAGEMENT
+// src/app.ts
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
-import { mkdir } from "fs/promises";
+import { serveStatic } from "hono/bun";
+import { mkdir, readFile } from "fs/promises";
 import { existsSync } from "fs";
 import { config } from "dotenv";
 
@@ -26,28 +27,38 @@ const app = new Hono();
 app.use("*", cors());
 app.use("*", logger());
 
-// Apply authentication middleware to all routes except auth routes
+// The built SvelteKit SPA (see ../frontend, built via `npm run build`,
+// copied here as ./frontend-dist during deploy — see README for the
+// exact build command). Its own JS handles routing/auth client-side by
+// calling /auth/me, so static assets and page navigations must be
+// reachable without a session first.
+const FRONTEND_DIR = "./frontend-dist";
+app.use("/_app/*", serveStatic({ root: FRONTEND_DIR }));
+app.use("/robots.txt", serveStatic({ root: FRONTEND_DIR }));
+app.use("/favicon.svg", serveStatic({ root: FRONTEND_DIR }));
+
+// Apply authentication middleware to API routes only
 app.use("*", async (c, next) => {
   const path = c.req.path;
+  const method = c.req.method;
 
-  // Public paths that don't require authentication
-  const publicPaths = [
-    "/auth/",
-    "/favicon.ico",
-  ];
-
-  // Root path is a simple public info endpoint (see routes/index.ts) —
-  // the frontend is a separate app now, so there's nothing to redirect to.
-  if (path === "/") {
+  // Always-public paths: auth endpoints, health check, root info, static assets
+  const publicPaths = ["/auth/", "/favicon.ico", "/health"];
+  if (path === "/" || publicPaths.some((p) => path.startsWith(p))) {
     return await next();
   }
 
-  // Skip auth for public paths
-  if (publicPaths.some((p) => path.startsWith(p))) {
+  // A plain browser page navigation (not a fetch()/XHR call) is handled
+  // by the SPA itself — let it through so notFound() below can serve
+  // the SPA shell. The SvelteKit app's AuthGuard checks the session
+  // client-side and redirects to /login if needed.
+  const accept = c.req.header("accept") || "";
+  if (method === "GET" && accept.includes("text/html")) {
     return await next();
   }
 
-  // Apply auth middleware for protected routes
+  // Everything else (POST/PUT/DELETE and JSON fetch calls) requires a
+  // valid session.
   return await authMiddleware(c, next);
 });
 
@@ -106,9 +117,19 @@ app.get("/user/info", async (c) => {
 });
 
 // 404 handler
-app.notFound((c) => {
+app.notFound(async (c) => {
+  const accept = c.req.header("accept") || "";
+  if (c.req.method === "GET" && accept.includes("text/html")) {
+    try {
+      const html = await readFile(`${FRONTEND_DIR}/index.html`, "utf-8");
+      return c.html(html);
+    } catch {
+      // frontend-dist not present (e.g. running backend standalone) —
+      // fall through to the JSON response below.
+    }
+  }
   return c.json(
-    { success: false, message: "Endpoint not found. Frontend runs separately in ../frontend." },
+    { success: false, message: "Endpoint not found." },
     404
   );
 });
@@ -160,8 +181,7 @@ console.log("✅ User-specific SMTP configurations");
 console.log("✅ Secure password hashing with Argon2");
 
 console.log(`\n🌐 Server starting on port ${port}`);
-console.log(`   🖥️  API base: http://localhost:${port}`);
-console.log(`   ➡️  Frontend (SvelteKit) runs separately — see ../frontend`);
+console.log(`   🖥️  App: http://localhost:${port}`);
 
 // Clean up expired sessions on startup
 setTimeout(async () => {

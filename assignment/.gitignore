@@ -40,4 +40,6 @@ uploads/*
 # data folder
 data/*
 !data/.gitkeep
-uploads/*
+uploads/*-e 
+# built frontend copied in during deploy
+frontend-dist/
