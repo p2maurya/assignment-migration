@@ -24,7 +24,18 @@ config();
 const app = new Hono();
 
 // Middleware
-app.use("*", cors());
+app.use(
+  "*",
+  cors({
+    origin: [
+      "http://localhost:5173",
+      "https://assignment-migration-2.onrender.com"
+    ],
+    credentials: true,
+    allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowHeaders: ["Content-Type"]
+  })
+);
 app.use("*", logger());
 
 // The built SvelteKit SPA (see ../frontend, built via `npm run build`,
