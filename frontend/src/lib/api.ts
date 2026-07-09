@@ -4,8 +4,7 @@
 // development, and should be reverse-proxied to the same origin in
 // production, so relative paths + `credentials: 'include'` work everywhere.
 
-const API_BASE =
-	import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const API_BASE = import.meta.env.VITE_API_URL || '';
 import type {
 	ApiResponse,
 	BatchStatus,
